@@ -1,0 +1,1709 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Solomon Amadi Calculator</title>
+<link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet"/>
+<style>
+        :root {
+            --bg-color: #f0f2f5;
+            --text-color: #1c1e21;
+            --sidebar-bg: #ffffff;
+            --content-bg: #f0f2f5;
+            --tab-border: #dcdfe6;
+            --tab-hover-bg: #e4e6eb;
+            --tab-active-bg: #d1d5db;
+            --input-bg: #ffffff;
+            --input-text: #050505;
+            --button-bg: linear-gradient(45deg, #0078d4, #005a9e);
+            --button-text: #ffffff;
+            --logo-filter: none;
+            --accent-1: #007bff;
+            --accent-2: #6f42c1;
+            --accent-3: #d9534f;
+            --accent-4: #5cb85c;
+            --accent-5: #f0ad4e;
+        }
+
+        body.dark-theme {
+            --bg-color: #121212;
+            --text-color: #e4e6eb;
+            --sidebar-bg: #1e1e1e;
+            --content-bg: #121212;
+            --tab-border: #4e4f50;
+            --tab-hover-bg: #3a3b3c;
+            --tab-active-bg: #525354;
+            --input-bg: #3a3b3c;
+            --input-text: #e4e6eb;
+            --button-bg: linear-gradient(45deg, #2d88ff, #005a9e);
+            --logo-filter: invert(1) hue-rotate(180deg);
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', 'Roboto', 'Arial', sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .main-layout {
+            display: flex;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 250px;
+            background-color: var(--sidebar-bg);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--tab-border);
+            transition: background-color 0.3s, border-right 0.3s;
+            overflow-y: auto;
+        }
+        
+        .logo {
+            width: 120px;
+            height: auto;
+            margin: 10px auto 25px;
+            display: block;
+            filter: var(--logo-filter);
+            transition: filter 0.3s;
+        }
+
+        .tab-container {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex-grow: 1;
+        }
+
+        .tab {
+            width: 100%;
+            padding: 12px 15px;
+            background: transparent;
+            border: none;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-align: left;
+            color: var(--text-color);
+        }
+        .tab:hover {
+            background: var(--tab-hover-bg);
+        }
+        .tab.active {
+            background: var(--tab-active-bg);
+            font-weight: 700;
+        }
+
+        .tab.color-1.active { color: var(--accent-1); }
+        .tab.color-2.active { color: var(--accent-2); }
+        .tab.color-3.active { color: var(--accent-3); }
+        .tab.color-4.active { color: var(--accent-4); }
+        .tab.color-5.active { color: var(--accent-5); }
+        
+        #theme-toggle {
+            margin-top: auto;
+            border: 1px solid var(--tab-border);
+        }
+
+        .content-wrapper {
+            flex-grow: 1;
+            height: 100vh;
+            overflow-y: auto;
+        }
+
+        .content {
+            display: none;
+            padding: 30px;
+        }
+        .content.active {
+            display: block;
+        }
+      
+        .calculator-section h2 {
+            font-size: 2.2rem;
+            margin-bottom: 25px;
+            text-align: center;
+            font-weight: 700;
+        }
+        .calculator-section button, .calculator-section input, .calculator-section select, .calculator-section textarea {
+            margin: 5px;
+            padding: 12px;
+            font-size: 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--tab-border);
+            background: var(--input-bg);
+            color: var(--input-text);
+            transition: all 0.2s ease;
+        }
+        .calculator-section button {
+            background: var(--button-bg);
+            color: var(--button-text);
+            border: none;
+            cursor: pointer;
+        }
+        .calculator-section button:hover {
+            opacity: 0.9;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .calculator-section textarea {
+            width: 100%;
+            height: 150px;
+            resize: vertical;
+        }
+        .grid-buttons {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        #kidsVisualResult img {
+            width: 100px;
+            height: 100px;
+            object-fit: cover;
+            border-radius: 10px;
+            margin: 4px;
+        }
+        #kidsVisualResult .image-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            background: rgba(0,0,0,0.05);
+            border-radius: 10px;
+        }
+        #graphing table th, #graphing table td {
+            padding: 8px;
+            border: 1px solid var(--tab-border);
+            text-align: center;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .main-layout {
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                height: auto;
+                flex-direction: row;
+                overflow-x: auto;
+                border-right: none;
+                border-bottom: 1px solid var(--tab-border);
+                align-items: center;
+            }
+            .logo {
+                width: 80px;
+                margin: 0 15px 0 0;
+            }
+            .tab-container {
+                flex-direction: row;
+                flex-grow: 1;
+            }
+            .tab {
+                flex: 0 0 auto;
+                width: auto;
+                padding: 8px 15px;
+            }
+            #theme-toggle {
+                margin-top: 0;
+                margin-left: 15px;
+            }
+            .content-wrapper {
+                 height: calc(100vh - 80px); /* Adjust based on sidebar height */
+            }
+             .content {
+                padding: 20px;
+            }
+             #kidsVisualResult img {
+                width: 60px;
+                height: 60px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-layout">
+    <div class="sidebar">
+        <img alt="Solomon Amadi Calculator Logo" class="logo" src="sol3.png"/>
+        <div class="tab-container" id="tab-container">
+            <div class="tab color-1" onclick="showTab('tts')">Text-to-Speech</div>
+            <div class="tab active color-1" onclick="showTab('normal')">Normal</div>
+            <div class="tab color-2" onclick="showTab('scientific')">Scientific</div>
+            <div class="tab color-3" onclick="showTab('tax')">Tax</div>
+            <div class="tab color-4" onclick="showTab('amortization')">Amortization</div>
+            <div class="tab color-5" onclick="showTab('spending')">Spending</div>
+            <div class="tab color-1" onclick="showTab('kids')">Kids</div>
+            <div class="tab color-2" onclick="showTab('conversion')">Conversion</div>
+            <div class="tab color-3" onclick="showTab('date')">Date Calculations</div>
+            <div class="tab color-4" onclick="showTab('programmer')">Programmer</div>
+            <div class="tab color-5" onclick="showTab('graphing')">Graphing</div>
+            <div class="tab color-1" onclick="showTab('countdown')">Countdown</div>
+            <div class="tab color-2" onclick="showTab('about')">About</div>
+            <div class="tab color-3" onclick="showTab('formulas')">Formulas</div>
+            <div class="tab color-4" onclick="showTab('notebook')">Notebook</div>
+            <div class="tab color-5" onclick="showTab('history')">History</div>
+        </div>
+        <div class="tab" id="theme-toggle" onclick="toggleTheme()">Dark Mode</div>
+    </div>
+
+    <div class="content-wrapper">
+        <div class="content" id="tts">
+            <div class="calculator-section">
+                <h2>Text-to-Speech</h2>
+                <p class="text-center mb-4">Toggle speech feedback for all calculator results.</p>
+                <div class="flex justify-center items-center gap-4">
+                    <button id="ttsOn" onclick="toggleTts(true)" class="px-6 py-3 rounded-lg bg-green-500 text-white">Turn On</button>
+                    <button id="ttsOff" onclick="toggleTts(false)" class="px-6 py-3 rounded-lg bg-gray-500 text-white">Turn Off</button>
+                </div>
+                <p id="ttsStatus" class="text-center mt-4 text-xl"></p>
+            </div>
+        </div>
+        <div class="content active" id="normal">
+            <div class="calculator-section">
+                <h2>Normal Calculator</h2>
+                <p>You are welcome to calculate with Solomon... Let the counting begin</p>
+                <p>Expression: <input id="normalExpression" placeholder="e.g., 5 + 3" type="text"/></p>
+                <div class="grid-buttons">
+                    <button onclick="appendToExpression('+')">+</button>
+                    <button onclick="appendToExpression('-')">-</button>
+                    <button onclick="appendToExpression('*')">*</button>
+                    <button onclick="appendToExpression('/')">/</button>
+                </div>
+                <button onclick="calculate('normal')">= Calculate</button>
+                <p id="normalResult"></p>
+                <div>
+                    <button onclick="memoryAdd()">M+</button>
+                    <button onclick="memorySubtract()">M-</button>
+                    <button onclick="memoryRecall()">MR</button>
+                    <button onclick="memoryClear()">MC</button>
+                </div>
+            </div>
+        </div>
+        <div class="content" id="scientific">
+             <div class="calculator-section">
+                <h2>Scientific Calculator</h2>
+                <p class="text-center text-sm text-gray-500">For functions like sin, cos, log, etc., please use brackets (e.g., sin(90) or 2*cos(30)).</p>
+                <p>Expression: <input id="scientificExpression" placeholder="e.g., sin(30)" type="text"/></p>
+                <div class="grid-buttons" style="grid-template-columns: repeat(5, 1fr);">
+                    <button onclick="clearExpression()">C</button>
+                    <button onclick="appendToExpression('^')">^</button>
+                    <button onclick="appendToExpression('√')">√</button>
+                    <button onclick="appendToExpression('(')">(</button>
+                    <button onclick="appendToExpression(')')">)</button>
+
+                    <button onclick="appendToExpression('sin(')">sin</button>
+                    <button onclick="appendToExpression('cos(')">cos</button>
+                    <button onclick="appendToExpression('tan(')">tan</button>
+                    <button onclick="appendToExpression('log(')">log</button>
+                    <button onclick="appendToExpression('ln(')">ln</button>
+
+                    <button onclick="appendToExpression('7')">7</button>
+                    <button onclick="appendToExpression('8')">8</button>
+                    <button onclick="appendToExpression('9')">9</button>
+                    <button onclick="appendToExpression('/')">/</button>
+                    <button onclick="appendToExpression('*')">*</button>
+
+                    <button onclick="appendToExpression('4')">4</button>
+                    <button onclick="appendToExpression('5')">5</button>
+                    <button onclick="appendToExpression('6')">6</button>
+                    <button onclick="appendToExpression('+')">+</button>
+                    <button onclick="appendToExpression('-')">-</button>
+
+                    <button onclick="appendToExpression('1')">1</button>
+                    <button onclick="appendToExpression('2')">2</button>
+                    <button onclick="appendToExpression('3')">3</button>
+                    <button onclick="appendToExpression('π')">π</button>
+                    <button onclick="appendToExpression('e')">e</button>
+
+                    <button onclick="appendToExpression('0')">0</button>
+                    <button onclick="appendToExpression('.')">.</button>
+                    <button onclick="calculate('scientific')" style="grid-column: span 3;">=</button>
+                </div>
+                <p id="scientificResult"></p>
+             </div>
+        </div>
+        <div class="content" id="tax">
+             <div class="calculator-section">
+                <h2>Tax Calculator (2025)</h2>
+                <div class="flex flex-wrap gap-4 items-center">
+                    <div>
+                        <label for="country">Country:</label>
+                        <select id="country" onchange="updateCurrencySymbol()">
+                            <option value="usa">U.S.A</option>
+                            <option value="japan">Japan</option>
+                            <option value="spain">Spain</option>
+                            <option value="australia">Australia</option>
+                            <option value="uk">U.K</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="income">Income:</label>
+                        <span id="currencySymbol" class="mr-1">$</span><input id="income" type="number" placeholder="Enter your income">
+                    </div>
+                </div>
+
+                <h3 class="text-xl mt-4">Deductions:</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                    <div class="flex items-center"><input type="number" id="deduction_student_loan" placeholder="0" class="deduction-input w-24 mr-2"> <label>Student loan interest paid</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_ira" placeholder="0" class="deduction-input w-24 mr-2"> <label>Traditional IRA contributions</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_hsa" placeholder="0" class="deduction-input w-24 mr-2"> <label>Health Savings Account (HSA) contributions</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_self_employed_health" placeholder="0" class="deduction-input w-24 mr-2"> <label>Self-employed health insurance premiums</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_tuition" placeholder="0" class="deduction-input w-24 mr-2"> <label>Tuition and education expenses</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_mortgage" placeholder="0" class="deduction-input w-24 mr-2"> <label>Mortgage interest</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_property_tax" placeholder="0" class="deduction-input w-24 mr-2"> <label>Property taxes paid</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_charity" placeholder="0" class="deduction-input w-24 mr-2"> <label>Charitable donations</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_medical" placeholder="0" class="deduction-input w-24 mr-2"> <label>Medical and dental expenses</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_childcare" placeholder="0" class="deduction-input w-24 mr-2"> <label>Childcare expenses</label></div>
+                    <div class="flex items-center"><input type="number" id="deduction_other" placeholder="0" class="deduction-input w-24 mr-2"> <label>Others</label></div>
+                </div>
+
+                <button onclick="calculateTax()" class="mt-4">Calculate Tax</button>
+
+                <div id="taxResult" class="mt-4 p-4 rounded-lg" style="display: none; background: var(--tab-bg);">
+                    <h3 class="text-2xl font-bold">Calculation Summary</h3>
+                    <p id="personalIncome" class="mt-2"></p>
+                    <p id="totalDeductions" class="mt-2"></p>
+                    <p id="taxableIncome" class="mt-2 font-bold"></p>
+                    <hr class="my-4 border-gray-500">
+                    <h4 class="text-xl font-bold">Tax Bracket Breakdown</h4>
+                    <div id="taxBreakdown"></div>
+                    <hr class="my-4 border-gray-500">
+                    <p id="estimatedTax" class="text-2xl font-bold"></p>
+                </div>
+
+                <p class="mt-4 text-sm italic">Disclaimer: This calculator is for estimation purposes only. Please consult a tax professional for legal advice while filing your taxes.</p>
+             </div>
+        </div>
+        <div class="content" id="amortization">
+            <div class="calculator-section">
+                <h2>Amortization Calculator</h2>
+                <input id="loanAmount" placeholder="Loan Amount" type="number"/>
+                <input id="interestRate" placeholder="Interest Rate (%)" type="number"/>
+                <input id="loanTerm" placeholder="Loan Term (years)" type="number"/>
+                <input id="monthlyPayment" placeholder="Monthly Payment" readonly/>
+                <input id="totalPayments" placeholder="Total Payments" readonly/>
+                <input id="totalInterest" placeholder="Total Interest" readonly/>
+                <button onclick="calculateAmortization()">Calculate</button>
+                <p id="amortizationResult"></p>
+            </div>
+        </div>
+        <div class="content" id="spending">
+            <div class="calculator-section">
+                <h2>Earnings & Spendings</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-2xl font-bold text-center text-green-400 mb-4">Earnings</h3>
+                        <div id="earningsContainer" class="space-y-2">
+                            <div class="flex gap-2">
+                                <input type="text" placeholder="Earning Source" class="earning-name-input flex-grow p-2 rounded">
+                                <input type="number" placeholder="Amount" class="earning-amount-input w-32 p-2 rounded">
+                            </div>
+                        </div>
+                        <button onclick="addEarning()" class="mt-2 w-full bg-green-500 hover:bg-green-600 p-2 rounded">+ Add More Earnings</button>
+                    </div>
+                    <div>
+                        <h3 class="text-2xl font-bold text-center text-red-400 mb-4">Spendings</h3>
+                        <div id="spendingsContainer" class="space-y-2">
+                            <div class="flex gap-2">
+                                <input type="text" placeholder="Spending Item" class="spending-name-input flex-grow p-2 rounded">
+                                <input type="number" placeholder="Amount" class="spending-amount-input w-32 p-2 rounded">
+                            </div>
+                        </div>
+                        <button onclick="addSpending()" class="mt-2 w-full bg-red-500 hover:bg-red-600 p-2 rounded">+ Add More Spendings</button>
+                    </div>
+                </div>
+                <div class="mt-6 text-center">
+                    <button onclick="calculateSpending()" class="text-2xl px-8 py-4 rounded">Calculate Balance</button>
+                </div>
+                <div id="spendingResult" class="mt-6 p-4 rounded-lg text-center" style="display: none; background: var(--tab-bg)">
+                    </div>
+            </div>
+        </div>
+        <div class="content" id="kids">
+            <div class="calculator-section">
+                <h2>Kids Visual Calculator</h2>
+                <p class="text-center mb-4">Enter a simple math problem. The result cannot be more than 100.</p>
+                <div class="flex justify-center items-center gap-2">
+                    <input id="kidsExpression" type="text" placeholder="e.g., 5 + 3" class="text-center text-2xl w-64 p-2 rounded">
+                </div>
+                <div class="flex justify-center items-center gap-2 mt-2">
+                    <button onclick="appendKidsExpression(' + ')">+</button>
+                    <button onclick="appendKidsExpression(' - ')">-</button>
+                    <button onclick="appendKidsExpression(' * ')">*</button>
+                    <button onclick="appendKidsExpression(' / ')">/</button>
+                </div>
+                <div class="text-center mt-4">
+                    <button onclick="calculateKidsVisual()" class="text-xl px-6 py-3 rounded">Calculate</button>
+                </div>
+                <div id="kidsWorking" class="mt-4 text-center text-3xl font-bold"></div>
+                <div id="kidsVisualResult" class="mt-4 flex flex-wrap justify-center items-center gap-4"></div>
+            </div>
+        </div>
+         <div class="content" id="conversion">
+            <div class="calculator-section">
+                <h2>Unit Conversion</h2>
+                <select id="conversionCategory" onchange="updateConversionUnits()">
+                    <option value="length">Length</option>
+                    <option value="area">Area</option>
+                    <option value="power">Power</option>
+                    <option value="weight">Weight & Mass</option>
+                    <option value="time">Time</option>
+                    <option value="temperature">Temperature</option>
+                    <option value="angle">Angle</option>
+                    <option value="pressure">Pressure</option>
+                    <option value="data">Data</option>
+                    <option value="volume">Volume</option>
+                    <option value="energy">Energy</option>
+                </select>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end mt-4">
+                    <div>
+                        <label for="fromUnit">From:</label>
+                        <input id="conversionValue" type="number" value="1" class="w-full mt-1"/>
+                        <select id="fromUnit" class="w-full mt-1"></select>
+                    </div>
+                    <div>
+                        <label for="toUnit">To:</label>
+                        <input id="conversionResult" type="text" readonly class="w-full mt-1"/>
+                        <select id="toUnit" class="w-full mt-1"></select>
+                    </div>
+                </div>
+                <button onclick="convert()" class="mt-4 w-full">Convert</button>
+            </div>
+        </div>
+        <div class="content" id="date">
+            <div class="calculator-section">
+                <h2>Date Calculations</h2>
+                <input id="date1" type="date"/>
+                <input id="date2" type="date"/>
+                <button onclick="calculateDate()">Calculate</button>
+                <p id="dateResult"></p>
+            </div>
+        </div>
+        <div class="content" id="programmer">
+            <div class="calculator-section">
+                <h2>Programmer Calculator</h2>
+                <input id="programmerInput" placeholder="Enter value to convert" type="text" class="w-full"/>
+                <div class="flex gap-4 mt-2">
+                    <div class="flex-1">
+                        <label for="fromBase">From:</label>
+                        <select id="fromBase" class="w-full">
+                            <option value="10">Decimal</option>
+                            <option value="2">Binary</option>
+                            <option value="8">Octal</option>
+                            <option value="16">Hexadecimal</option>
+                        </select>
+                    </div>
+                    <div class="flex-1">
+                        <label for="toBase">To:</label>
+                        <select id="toBase" class="w-full">
+                            <option value="2">Binary</option>
+                            <option value="10">Decimal</option>
+                            <option value="8">Octal</option>
+                            <option value="16">Hexadecimal</option>
+                        </select>
+                    </div>
+                </div>
+                <button onclick="convertBase()" class="mt-4">Convert</button>
+                <p id="programmerResult" class="mt-2"></p>
+            </div>
+        </div>
+        <div class="content" id="graphing">
+            <div class="calculator-section">
+                <h2>Graphing Calculator</h2>
+                <div>
+                    Plot using:
+                    <label><input type="radio" name="plotMethod" value="equation" checked onchange="togglePlotMethod()"> Equation</label>
+                    <label><input type="radio" name="plotMethod" value="table" onchange="togglePlotMethod()"> Table of Values</label>
+                </div>
+
+                <div id="equationPlot" class="mt-4">
+                    <textarea id="graphFunctions" placeholder="Enter function(s), e.g., sin(x), x^2"></textarea>
+                </div>
+
+                <div id="tablePlot" class="mt-4 hidden">
+                    <div class="flex items-center gap-4 mb-2">
+                        <label for="tableRows">Number of points (1-10):</label>
+                        <input type="number" id="tableRows" value="5" min="1" max="10" onchange="generateTable()">
+                    </div>
+                    <table class="w-full">
+                        <thead><tr><th>X-Axis</th><th>Y-Axis</th></tr></thead>
+                        <tbody id="graphTableBody"></tbody>
+                    </table>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4 mt-4">
+                    <div>
+                        <label for="xScale">X-Axis Scale (pixels per unit):</label>
+                        <select id="xScale">
+                            <option value="5">5</option>
+                            <option value="10">10</option>
+                            <option value="20" selected>20</option>
+                            <option value="50">50</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="yScale">Y-Axis Scale (pixels per unit):</label>
+                        <select id="yScale">
+                            <option value="5">5</option>
+                            <option value="10">10</option>
+                            <option value="20" selected>20</option>
+                            <option value="50">50</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button onclick="plotGraph()" class="mt-4">Plot Graph</button>
+                <div id="graphCanvas" style="width: 100%; height: 400px; border: 1px solid var(--tab-border);" class="mt-4"></div>
+            </div>
+        </div>
+        <div class="content" id="countdown">
+            <div class="calculator-section">
+                <h2>Countdown Timer</h2>
+                <input id="countdownMinutes" placeholder="Minutes" type="number"/>
+                <button onclick="startCountdown()">Start</button>
+                <p id="countdownResult"></p>
+            </div>
+        </div>
+        <div class="content" id="about">
+            <div class="calculator-section">
+                <h2>About Solomon Amadi's Calculator Suite</h2>
+                <p class="mb-6">Welcome to the future of calculation! The Solomon Amadi Calculator Suite is a comprehensive, all-in-one web application designed to be your ultimate tool for a wide range of tasks, from simple arithmetic to complex financial planning and scientific graphing. Our mission is to provide powerful, user-friendly tools that are accessible to everyone, from students to professionals.</p>
+                <div class="flex flex-col md:flex-row gap-8">
+                    <div class="flex-1">
+                        <h3 class="text-xl font-bold mb-2">Key Features</h3>
+                        <ul class="list-disc pl-5 space-y-2">
+                            <li><strong>Normal & Scientific Calculators:</strong> Handle basic and advanced mathematical equations with ease, including trigonometric functions and logarithms.</li>
+                            <li><strong>Financial Tools:</strong> Plan your budget with the **Earnings & Spendings** tracker, estimate your taxes accurately with our **Tax Calculator**, and manage loan repayments using the **Amortization Calculator**.</li>
+                            <li><strong>Educational & Specialized Modes:</strong> A **Kids Mode** with a fun visual interface, a **Programmer Calculator** for base conversions, and a **Graphing Calculator** to visualize complex functions.</li>
+                            <li><strong>Reference & Productivity:</strong> Access a wealth of **Formulas** for physics, chemistry, and more. Our **Notebook** lets you save and organize your thoughts, while the **History** tab keeps a running record of all your calculations.</li>
+                            <li><strong>Convenient Utilities:</strong> Convert between various units, calculate the difference between dates, and set a custom **Countdown Timer** for your tasks.</li>
+                        </ul>
+                    </div>
+                    <div class="flex-1">
+                        <h3 class="text-xl font-bold mb-2">Our Vision</h3>
+                        <p class="mb-4">At Solomon Amadi Ltd, we are committed to building innovative and intuitive digital solutions. This calculator suite is a testament to our dedication to excellence and our belief that powerful tools should be simple to use.</p>
+                        <h3 class="text-xl font-bold mb-2">Connect with Us</h3>
+                        <p><strong>Developer:</strong> Solomon Amadi - C.E.O and Founder of Solomon Amadi Ltd</p>
+                        <p><strong>Email:</strong> <a href="mailto:thesolomonamadi@gmail.com" class="text-blue-500 hover:underline">thesolomonamadi@gmail.com</a></p>
+                        <p><strong>LinkedIn:</strong> <a href="https://www.linkedin.com/in/solomon-amadi-a0239035a" target="_blank" class="text-blue-500 hover:underline">linkedin.com/in/solomon-amadi-a0239035a</a></p>
+                        <p class="mt-4 text-sm italic"><strong>Copyright:</strong> © Solomon Amadi Ltd, All Rights Reserved 2025</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="content" id="formulas">
+            <div class="calculator-section">
+                <h2>Interactive Formulas</h2>
+                 <p class="text-center mb-4">Select a formula and solve it by entering the values for its variables.</p>
+                <div class="flex flex-col items-center gap-4">
+                    <select id="formula-select" onchange="generateFormulaInputs()" class="w-full md:w-1/2">
+                        <option value="">-- Select a Formula --</option>
+                        <optgroup label="Mechanics">
+                            <option value="average_speed">Average Speed: s = d/t</option>
+                            <option value="newtons_second_law">Newton's Second Law: F = ma</option>
+                            <option value="kinetic_energy">Kinetic Energy: KE = 1/2 * m * v^2</option>
+                            <option value="gravitational_force">Gravitational Force: F = G * (m1*m2)/r^2</option>
+                        </optgroup>
+                        <optgroup label="Thermodynamics">
+                            <option value="ideal_gas_law">Ideal Gas Law: PV = nRT</option>
+                        </optgroup>
+                        <optgroup label="Electricity">
+                            <option value="ohms_law">Ohm's Law: V = IR</option>
+                        </optgroup>
+                        <optgroup label="Geometry">
+                             <option value="area_circle">Area of Circle: A = πr²</option>
+                             <option value="volume_sphere">Volume of Sphere: V = (4/3)πr³</option>
+                        </optgroup>
+                    </select>
+                    <div id="formula-inputs" class="w-full md:w-1/2 space-y-2"></div>
+                    <button onclick="solveFormula()" class="mt-4 w-full md:w-1/2">Solve</button>
+                    <div id="formula-result" class="mt-4 text-xl font-bold"></div>
+                </div>
+
+                <hr class="my-6 border-gray-500"/>
+                
+                <h2>Formulas Reference</h2>
+                <div style="max-height: 75vh; overflow-y: auto; font-size: 1rem;">
+                    <details open="">
+                        <summary><b>Mechanics</b></summary>
+                        <ul>
+                        <li>Average Speed: <b>s = d/t</b></li>
+                        <li>Acceleration: <b>a = (v-u)/t</b></li>
+                        <li>Newton's Second Law: <b>F = ma</b></li>
+                        <li>Weight: <b>W = mg</b></li>
+                        <li>Pressure: <b>P = F/A</b></li>
+                        <li>Kinetic Energy: <b>E = 1/2 mv²</b></li>
+                        <li>Work: <b>W = Fd cosθ</b></li>
+                        <li>Torque: <b>T = Fr sinθ</b></li>
+                        <li>Potential Energy: <b>PE = mgh</b></li>
+                        <li>Hooke's Law: <b>F = -kx</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Waves and Optics</b></summary>
+                        <ul>
+                        <li>Frequency: <b>f = v/λ</b></li>
+                        <li>Wavelength: <b>λ = v/f</b></li>
+                        <li>Refractive Index: <b>n = c/v</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Electricity and Magnetism</b></summary>
+                        <ul>
+                        <li>Ohm's Law: <b>V = IR</b></li>
+                        <li>Coulomb's Law: <b>F = k(q₁q₂)/r²</b></li>
+                        <li>Electric Field: <b>E = F/q</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Thermodynamics</b></summary>
+                        <ul>
+                        <li>Heat Transfer Rate: <b>P = kAΔT/l</b></li>
+                        <li>Stefan-Boltzmann Law: <b>P = εσA(T⁴ - T₀⁴)</b></li>
+                        <li>First Law: <b>ΔU = Q + W</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Other Useful Formulas</b></summary>
+                        <ul>
+                        <li>Density: <b>ρ = m/V</b></li>
+                        <li>Average Velocity: <b>v = Δx/Δt</b></li>
+                        <li>Friction Force: <b>f = μN</b></li>
+                        <li>Gravitational Force: <b>F = G(m₁m₂)/R²</b></li>
+                        <li>Centripetal Force: <b>F<sub>c</sub> = mv²/r</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Constants</b></summary>
+                        <ul>
+                        <li>Gravitational Constant (G): <b>6.674 × 10⁻¹¹ N⋅m²/kg²</b></li>
+                        <li>Speed of Light (c): <b>3.00 × 10⁸ m/s</b></li>
+                        <li>Planck Constant (h): <b>6.626 × 10⁻³⁴ J·s</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Key Chemical Formulas</b></summary>
+                        <ul>
+                        <li>Ideal Gas Law: <b>PV = nRT</b></li>
+                        <li>Molarity: <b>M = n/V</b></li>
+                        <li>Dilution: <b>M₁V₁ = M₂V₂</b></li>
+                        <li>Heat Transfer (Specific Heat): <b>q = mcΔT</b></li>
+                        <li>Heat Transfer (Heat Capacity): <b>q = CΔT</b></li>
+                        <li>Enthalpy of Reaction: <b>ΔH<sub>rxn</sub> = ΣnΔH<sub>f</sub>(products) - ΣmΔH<sub>f</sub>(reactants)</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Algebra</b></summary>
+                        <ul>
+                        <li>Quadratic Formula: <b>x = (-b ± √(b² - 4ac)) / (2a)</b></li>
+                        <li>Pythagorean Theorem: <b>a² + b² = c²</b></li>
+                        <li>Exponent Rules: <br/>
+                        <b>aᵐ * aⁿ = aᵐ⁺ⁿ</b><br/>
+                        <b>aᵐ / aⁿ = aᵐ⁻ⁿ</b><br/>
+                        <b>(aᵐ)ⁿ = aᵐⁿ</b>
+                        </li>
+                        <li>Factoring: <br/>
+                        <b>a² - b² = (a - b)(a + b)</b><br/>
+                        <b>(a + b)² = a² + 2ab + b²</b><br/>
+                        <b>(a - b)² = a² - 2ab + b²</b>
+                        </li>
+                        <li>Logarithm Properties: <br/>
+                        <b>logₐ(xy) = logₐ(x) + logₐ(y)</b><br/>
+                        <b>logₐ(x/y) = logₐ(x) - logₐ(y)</b><br/>
+                        <b>logₐ(xⁿ) = n·logₐ(x)</b>
+                        </li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Geometry</b></summary>
+                        <ul>
+                        <li>Area of Circle: <b>A = πr²</b></li>
+                        <li>Circumference: <b>C = 2πr</b></li>
+                        <li>Area of Triangle: <b>A = (1/2)bh</b></li>
+                        <li>Area of Rectangle: <b>A = lw</b></li>
+                        <li>Volume of Sphere: <b>V = (4/3)πr³</b></li>
+                        <li>Volume of Cylinder: <b>V = πr²h</b></li>
+                        <li>Volume of Cone: <b>V = (1/3)πr²h</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Calculus</b></summary>
+                        <ul>
+                        <li>Derivative of xⁿ: <b>d/dx (xⁿ) = nxⁿ⁻¹</b></li>
+                        <li>Derivative of sin(x): <b>d/dx (sin(x)) = cos(x)</b></li>
+                        <li>Derivative of cos(x): <b>d/dx (cos(x)) = -sin(x)</b></li>
+                        <li>Integral of xⁿ: <b>∫xⁿ dx = (xⁿ⁺¹)/(n+1) + C</b></li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Trigonometry</b></summary>
+                        <ul>
+                        <li>Pythagorean Identity: <b>sin²θ + cos²θ = 1</b></li>
+                        <li>Sine/Cosine Sum &amp; Difference: <br/>
+                        <b>sin(a ± b) = sin(a)cos(b) ± cos(a)sin(b)</b><br/>
+                        <b>cos(a ± b) = cos(a)cos(b) ∓ sin(a)sin(b)</b>
+                        </li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary><b>Other</b></summary>
+                        <ul>
+                        <li>Euler's Identity: <b>e^(iπ) + 1 = 0</b></li>
+                        <li>Binomial Theorem: <b>(a + b)ⁿ = Σ (n choose k) aⁿ⁻ᵏ bᵏ</b></li>
+                        <li>Bayes' Theorem: <b>P(A|B) = [P(B|A)·P(A)] / P(B)</b></li>
+                        </ul>
+                    </details>
+                </div>
+            </div>
+        </div>
+        <div class="content" id="notebook">
+            <div class="calculator-section">
+                <h2>Notebook</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="md:col-span-1">
+                        <h3>Saved Notes</h3>
+                        <select id="savedNotesList" size="8" class="w-full" onchange="displayNote()"></select>
+                        <button onclick="deleteNote()" class="w-full mt-2 bg-red-500 hover:bg-red-600">Delete Selected</button>
+                    </div>
+                    <div class="md:col-span-2">
+                        <input type="text" id="noteTitle" placeholder="Note Title" class="w-full">
+                        <textarea id="notebookText" placeholder="Take notes here..."></textarea>
+                        <div class="flex gap-2">
+                            <button onclick="saveNewNote()" class="flex-1">Save as New</button>
+                            <button onclick="updateNote()" class="flex-1">Update Selected</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="content" id="history">
+            <div class="calculator-section">
+                <h2>Calculation History</h2>
+                <textarea id="historyText" readonly=""></textarea>
+                <button onclick="deleteHistory()">Delete History</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/9.4.4/math.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
+<script>
+        let currentTab = 'normal';
+        const memory = { value: 0 };
+        let countdownTimer = null;
+        let history = JSON.parse(localStorage.getItem('calculatorHistory') || '[]');
+        let notes = JSON.parse(localStorage.getItem('notes') || '[]');
+        let ttsEnabled = false;
+
+        function speak(text) {
+            if (ttsEnabled) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                speechSynthesis.speak(utterance);
+            }
+        }
+
+        function toggleTts(enabled) {
+            ttsEnabled = enabled;
+            const ttsStatus = document.getElementById('ttsStatus');
+            const ttsOnButton = document.getElementById('ttsOn');
+            const ttsOffButton = document.getElementById('ttsOff');
+            
+            if (ttsEnabled) {
+                ttsStatus.textContent = 'Text-to-Speech is ON';
+                ttsStatus.classList.remove('text-red-500');
+                ttsStatus.classList.add('text-green-500');
+                ttsOnButton.classList.add('bg-green-500');
+                ttsOnButton.classList.remove('bg-gray-500');
+                ttsOffButton.classList.add('bg-gray-500');
+                ttsOffButton.classList.remove('bg-red-500');
+                speak('Text to speech enabled.');
+            } else {
+                ttsStatus.textContent = 'Text-to-Speech is OFF';
+                ttsStatus.classList.remove('text-green-500');
+                ttsStatus.classList.add('text-red-500');
+                ttsOnButton.classList.add('bg-gray-500');
+                ttsOnButton.classList.remove('bg-green-500');
+                ttsOffButton.classList.add('bg-red-500');
+                ttsOffButton.classList.remove('bg-gray-500');
+            }
+        }
+
+        function showTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.content').forEach(c => c.classList.remove('active'));
+            
+            const tabElement = document.querySelector(`.tab[onclick="showTab('${tab}')"]`);
+            if(tabElement) tabElement.classList.add('active');
+
+            const contentElement = document.getElementById(tab);
+            if(contentElement) contentElement.classList.add('active');
+            
+            currentTab = tab;
+            if (countdownTimer) clearInterval(countdownTimer);
+            updateHistory();
+        }
+
+        function appendToExpression(value) {
+            const expr = document.getElementById(`${currentTab}Expression`) || document.getElementById('scientificExpression');
+            if (expr) expr.value += value;
+        }
+
+        function clearExpression() {
+            const expr = document.getElementById(`${currentTab}Expression`) || document.getElementById('scientificExpression');
+            if (expr) expr.value = '';
+        }
+
+        function calculate(type) {
+            let expr = (document.getElementById(`${type}Expression`) || document.getElementById('scientificExpression')).value;
+            try {
+                const result = math.evaluate(expr);
+                const resultElement = document.getElementById(`${type}Result`);
+                if (resultElement) resultElement.textContent = `Result: ${result}`;
+                speak(`Result is ${result}.`);
+                saveToHistory(`${type}: ${expr} = ${result}`);
+            } catch (e) {
+                const resultElement = document.getElementById(`${type}Result`);
+                if (resultElement) resultElement.textContent = 'Error: Invalid expression';
+                speak('Error, invalid expression.');
+            }
+        }
+
+        function calculateAmortization() {
+            const principal = Number(document.getElementById('loanAmount').value);
+            const rate = Number(document.getElementById('interestRate').value) / 100 / 12;
+            const years = Number(document.getElementById('loanTerm').value) * 12;
+            if(principal > 0 && rate > 0 && years > 0) {
+                 const monthly = principal * rate * Math.pow(1 + rate, years) / (Math.pow(1 + rate, years) - 1);
+                const totalPayments = monthly * years;
+                const totalInterest = totalPayments - principal;
+                document.getElementById('monthlyPayment').value = monthly.toFixed(2);
+                document.getElementById('totalPayments').value = totalPayments.toFixed(2);
+                document.getElementById('totalInterest').value = totalInterest.toFixed(2);
+                const resultText = `Monthly Payment: $${monthly.toFixed(2)}, Total Payments: $${totalPayments.toFixed(2)}, Total Interest: $${totalInterest.toFixed(2)}`;
+                document.getElementById('amortizationResult').textContent = resultText;
+                speak(resultText);
+                saveToHistory(`Amortization: Principal=${principal}, Rate=${rate*1200}%, Term=${years/12} years, Monthly=${monthly.toFixed(2)}`);
+            } else {
+                 document.getElementById('amortizationResult').textContent = "Please fill in all fields with valid numbers.";
+                 speak("Please fill in all fields with valid numbers.");
+            }
+        }
+
+        function addEarning() {
+            const container = document.getElementById('earningsContainer');
+            const item = document.createElement('div');
+            item.className = 'flex gap-2';
+            item.innerHTML = `
+                <input type="text" placeholder="Earning Source" class="earning-name-input flex-grow p-2 rounded">
+                <input type="number" placeholder="Amount" class="earning-amount-input w-32 p-2 rounded">
+            `;
+            container.appendChild(item);
+        }
+
+        function addSpending() {
+            const container = document.getElementById('spendingsContainer');
+            const item = document.createElement('div');
+            item.className = 'flex gap-2';
+            item.innerHTML = `
+                <input type="text" placeholder="Spending Item" class="spending-name-input flex-grow p-2 rounded">
+                <input type="number" placeholder="Amount" class="spending-amount-input w-32 p-2 rounded">
+            `;
+            container.appendChild(item);
+        }
+
+        function calculateSpending() {
+            let totalEarnings = 0;
+            document.querySelectorAll('.earning-amount-input').forEach(input => {
+                totalEarnings += Number(input.value) || 0;
+            });
+
+            let totalSpendings = 0;
+            document.querySelectorAll('.spending-amount-input').forEach(input => {
+                totalSpendings += Number(input.value) || 0;
+            });
+
+            const balance = totalEarnings - totalSpendings;
+
+            const resultContainer = document.getElementById('spendingResult');
+            const resultText = `
+                <p class="text-lg">Total Earnings: <span class="font-bold text-green-400">${totalEarnings.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></p>
+                <p class="text-lg">Total Spendings: <span class="font-bold text-red-400">${totalSpendings.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></p>
+                <hr class="my-2 border-gray-600">
+                <p class="text-2xl font-bold mt-2">Final Balance: <span class="${balance >= 0 ? 'text-green-400' : 'text-red-400'}">${balance.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></p>
+            `;
+            resultContainer.innerHTML = resultText;
+            resultContainer.style.display = 'block';
+            speak(`Your final balance is ${balance.toFixed(2)}.`);
+            saveToHistory(`Spending: Earnings=${totalEarnings}, Spendings=${totalSpendings}, Balance=${balance.toFixed(2)}`);
+        }
+        
+        function appendKidsExpression(value) {
+            document.getElementById('kidsExpression').value += value;
+        }
+
+        function calculateKidsVisual() {
+            const expression = document.getElementById('kidsExpression').value;
+            const workingDiv = document.getElementById('kidsWorking');
+            const visualResultDiv = document.getElementById('kidsVisualResult');
+
+            workingDiv.innerHTML = '';
+            visualResultDiv.innerHTML = '';
+
+            try {
+                if (/[^0-9\s+\-*/.]/.test(expression)) {
+                    throw new Error("Invalid characters in expression.");
+                }
+
+                const result = math.evaluate(expression);
+
+                if (result > 100) {
+                    workingDiv.textContent = 'Result is over 100! Please try a smaller calculation.';
+                    speak('Result is over one hundred. Please try a smaller calculation.');
+                    return;
+                }
+                
+                if (result < 0 || !Number.isInteger(result)) {
+                    workingDiv.textContent = 'Result must be a non-negative whole number for visualization.';
+                    speak('Result must be a non-negative whole number for visualization.');
+                    return;
+                }
+
+
+                workingDiv.textContent = `${expression} = ${result}`;
+                speak(`The answer is ${result}.`);
+
+                const animalImages = [
+                    'https://em-content.zobj.net/thumbs/240/apple/354/chicken_1f414.png',
+                    'https://em-content.zobj.net/thumbs/240/apple/354/cat-face_1f431.png',
+                    'https://em-content.zobj.net/thumbs/240/apple/354/dog-face_1f436.png',
+                    'https://em-content.zobj.net/thumbs/240/apple/354/goat_1f410.png',
+                    'https://em-content.zobj.net/thumbs/240/apple/354/cow-face_1f42e.png',
+                    'https://em-content.zobj.net/thumbs/240/apple/354/horse-face_1f434.png',
+                    'https://em-content.zobj.net/thumbs/240/apple/354/rabbit-face_1f430.png'
+                ];
+                
+                const parts = expression.split(/([+\-*/])/);
+                let animalIndex = 0;
+
+                parts.forEach(part => {
+                    const trimmedPart = part.trim();
+                    if (!isNaN(trimmedPart) && trimmedPart !== '') {
+                        const num = parseInt(trimmedPart);
+                        if(num < 0 || !Number.isInteger(num)) throw new Error("Only positive integers allowed.");
+
+                        const imageGroup = document.createElement('div');
+                        imageGroup.className = 'image-group';
+                        const currentAnimal = animalImages[animalIndex % animalImages.length];
+                        for (let i = 0; i < num; i++) {
+                            const img = document.createElement('img');
+                            img.src = currentAnimal;
+                            img.alt = 'animal';
+                            imageGroup.appendChild(img);
+                        }
+                        visualResultDiv.appendChild(imageGroup);
+                        animalIndex++;
+                    } else if (trimmedPart !== '') {
+                        const operatorSpan = document.createElement('span');
+                        operatorSpan.className = 'text-4xl font-bold mx-4 self-center';
+                        operatorSpan.textContent = trimmedPart;
+                        visualResultDiv.appendChild(operatorSpan);
+                    }
+                });
+                
+                const equalsSpan = document.createElement('span');
+                equalsSpan.className = 'text-4xl font-bold mx-4 self-center';
+                equalsSpan.textContent = '=';
+                visualResultDiv.appendChild(equalsSpan);
+
+                const resultImageGroup = document.createElement('div');
+                resultImageGroup.className = 'image-group';
+                 for (let i = 0; i < result; i++) {
+                    const img = document.createElement('img');
+                    img.src = animalImages[i % animalImages.length];
+                    img.alt = 'animal';
+                    resultImageGroup.appendChild(img);
+                }
+                visualResultDiv.appendChild(resultImageGroup);
+
+            } catch (e) {
+                workingDiv.textContent = 'Invalid calculation. Please use positive whole numbers and +, -, *, / signs.';
+                speak('Invalid calculation. Please use positive whole numbers.');
+            }
+        }
+        
+        const conversionRates = {
+            length: { 'Meters (m)': 1, 'Kilometers (km)': 1000, 'Centimeters (cm)': 0.01, 'Millimeters (mm)': 0.001, 'Miles (mi)': 1609.34, 'Yards (yd)': 0.9144, 'Feet (ft)': 0.3048, 'Inches (in)': 0.0254 },
+            area: { 'Square Meters (m²)': 1, 'Square Kilometers (km²)': 1000000, 'Hectares (ha)': 10000, 'Square Miles (mi²)': 2590000, 'Acres (ac)': 4046.86, 'Square Yards (yd²)': 0.836127, 'Square Feet (ft²)': 0.092903, 'Square Inches (in²)': 0.00064516 },
+            power: { 'Watts (W)': 1, 'Kilowatts (kW)': 1000, 'Megawatts (MW)': 1000000, 'Horsepower (hp)': 745.7 },
+            weight: { 'Kilograms (kg)': 1, 'Grams (g)': 0.001, 'Milligrams (mg)': 0.000001, 'Metric Tonnes (t)': 1000, 'Pounds (lb)': 0.453592, 'Ounces (oz)': 0.0283495 },
+            time: { 'Seconds (s)': 1, 'Minutes (min)': 60, 'Hours (hr)': 3600, 'Days (d)': 86400, 'Weeks (wk)': 604800 },
+            angle: { 'Degrees (°)': 1, 'Radians (rad)': 57.2958, 'Gradians (grad)': 0.9 },
+            pressure: { 'Pascals (Pa)': 1, 'Kilopascals (kPa)': 1000, 'Bars (bar)': 100000, 'Atmospheres (atm)': 101325, 'PSI': 6894.76 },
+            data: { 'Bits (b)': 1, 'Kilobits (Kb)': 1000, 'Megabits (Mb)': 1000000, 'Gigabits (Gb)': 1000000000, 'Bytes (B)': 8, 'Kilobytes (KB)': 8000, 'Megabytes (MB)': 8000000, 'Gigabytes (GB)': 8000000000 },
+            volume: { 'Cubic Meters (m³)': 1, 'Cubic Centimeters (cm³)': 0.000001, 'Litres (L)': 0.001, 'Millilitres (mL)': 0.000001, 'Gallons (gal)': 0.00378541, 'Cubic Feet (ft³)': 0.0283168, 'Cubic Inches (in³)': 0.0000163871 },
+            energy: { 'Joules (J)': 1, 'Kilojoules (kJ)': 1000, 'Calories (cal)': 4.184, 'Kilocalories (kcal)': 4184, 'Watt-hours (Wh)': 3600, 'Kilowatt-hours (kWh)': 3600000 }
+        };
+
+        function updateConversionUnits() {
+            const category = document.getElementById('conversionCategory').value;
+            const fromUnit = document.getElementById('fromUnit');
+            const toUnit = document.getElementById('toUnit');
+            fromUnit.innerHTML = '';
+            toUnit.innerHTML = '';
+
+            if (category === 'temperature') {
+                ['Celsius (°C)', 'Fahrenheit (°F)', 'Kelvin (K)'].forEach(unit => {
+                    fromUnit.add(new Option(unit, unit));
+                    toUnit.add(new Option(unit, unit));
+                });
+            } else {
+                for (const unit in conversionRates[category]) {
+                    fromUnit.add(new Option(unit, unit));
+                    toUnit.add(new Option(unit, unit));
+                }
+            }
+            convert();
+        }
+
+        function convert() {
+            const category = document.getElementById('conversionCategory').value;
+            const value = parseFloat(document.getElementById('conversionValue').value);
+            const from = document.getElementById('fromUnit').value;
+            const to = document.getElementById('toUnit').value;
+            const resultInput = document.getElementById('conversionResult');
+
+            if (isNaN(value)) {
+                resultInput.value = 'Invalid Input';
+                speak('Invalid input.');
+                return;
+            }
+            
+            let result;
+
+            if (category === 'temperature') {
+                let tempInC;
+                if (from === 'Celsius (°C)') tempInC = value;
+                else if (from === 'Fahrenheit (°F)') tempInC = (value - 32) * 5/9;
+                else if (from === 'Kelvin (K)') tempInC = value - 273.15;
+
+                if (to === 'Celsius (°C)') result = tempInC;
+                else if (to === 'Fahrenheit (°F)') result = (tempInC * 9/5) + 32;
+                else if (to === 'Kelvin (K)') result = tempInC + 273.15;
+            } else {
+                const rates = conversionRates[category];
+                const valueInBase = value * rates[from];
+                result = valueInBase / rates[to];
+            }
+            
+            resultInput.value = result.toPrecision(6);
+            speak(`${value} ${from} is equal to ${result.toPrecision(6)} ${to}.`);
+            saveToHistory(`Conversion: ${value} ${from} to ${to} = ${resultInput.value}`);
+        }
+
+        const formulas = {
+            average_speed: {
+                equation: 's = d/t',
+                variables: ['d', 't'],
+                solve: (vars) => `s = ${vars.d} / ${vars.t} = ${math.evaluate(`${vars.d}/${vars.t}`)}`
+            },
+            newtons_second_law: {
+                equation: 'F = m * a',
+                variables: ['m', 'a'],
+                solve: (vars) => `F = ${vars.m} * ${vars.a} = ${math.evaluate(`${vars.m}*${vars.a}`)}`
+            },
+            kinetic_energy: {
+                equation: 'KE = 1/2 * m * v^2',
+                variables: ['m', 'v'],
+                solve: (vars) => `KE = 0.5 * ${vars.m} * ${vars.v}^2 = ${math.evaluate(`0.5*${vars.m}*${vars.v}^2`)}`
+            },
+            gravitational_force: {
+                equation: 'F = G * (m1*m2)/r^2',
+                variables: ['m1', 'm2', 'r'],
+                constants: { G: 6.674e-11 },
+                solve: (vars, consts) => `F = ${consts.G} * (${vars.m1}*${vars.m2}) / ${vars.r}^2 = ${math.evaluate(`${consts.G}*(${vars.m1}*${vars.m2})/(${vars.r}^2)`)}`
+            },
+            ideal_gas_law: {
+                equation: 'PV = nRT',
+                variables: ['P', 'V', 'n', 'T'],
+                constants: { R: 8.314 }, // J/(mol*K)
+                solve: (vars, consts) => `P*V = ${vars.P} * ${vars.V}, n*R*T = ${vars.n} * ${consts.R} * ${vars.T}. Result: PV/T = nR = ${math.evaluate(`(${vars.P}*${vars.V})/${vars.T}`) / consts.R}` // Example, more complex logic needed for all variables
+            },
+            ohms_law: {
+                equation: 'V = IR',
+                variables: ['I', 'R'],
+                solve: (vars) => `V = ${vars.I} * ${vars.R} = ${math.evaluate(`${vars.I}*${vars.R}`)}`
+            },
+            area_circle: {
+                 equation: 'A = πr²',
+                 variables: ['r'],
+                 constants: { pi: Math.PI },
+                 solve: (vars, consts) => `A = π * ${vars.r}^2 = ${math.evaluate(`pi*(${vars.r})^2`)}`
+            },
+            volume_sphere: {
+                 equation: 'V = (4/3)πr³',
+                 variables: ['r'],
+                 constants: { pi: Math.PI },
+                 solve: (vars, consts) => `V = (4/3) * π * ${vars.r}^3 = ${math.evaluate(`(4/3)*pi*(${vars.r})^3`)}`
+            },
+        };
+
+        function generateFormulaInputs() {
+            const select = document.getElementById('formula-select');
+            const formulaId = select.value;
+            const inputsDiv = document.getElementById('formula-inputs');
+            inputsDiv.innerHTML = '';
+            document.getElementById('formula-result').textContent = '';
+
+            if (formulaId && formulas[formulaId]) {
+                const formula = formulas[formulaId];
+                formula.variables.forEach(variable => {
+                    const label = document.createElement('label');
+                    label.textContent = `${variable}:`;
+                    const input = document.createElement('input');
+                    input.type = 'number';
+                    input.placeholder = `Enter value for ${variable}`;
+                    input.id = `input-${variable}`;
+                    inputsDiv.appendChild(label);
+                    inputsDiv.appendChild(input);
+                });
+            }
+        }
+
+        function solveFormula() {
+            const select = document.getElementById('formula-select');
+            const formulaId = select.value;
+            const resultDiv = document.getElementById('formula-result');
+
+            if (!formulaId) {
+                resultDiv.textContent = 'Please select a formula.';
+                speak('Please select a formula.');
+                return;
+            }
+
+            const formula = formulas[formulaId];
+            const variables = {};
+            let allInputsFilled = true;
+            
+            formula.variables.forEach(variable => {
+                const input = document.getElementById(`input-${variable}`);
+                if (input && input.value !== '') {
+                    variables[variable] = Number(input.value);
+                } else {
+                    allInputsFilled = false;
+                }
+            });
+
+            if (!allInputsFilled) {
+                resultDiv.textContent = 'Please fill in all variable values.';
+                speak('Please fill in all variable values.');
+                return;
+            }
+
+            try {
+                const resultText = formula.solve(variables, formula.constants || {});
+                resultDiv.textContent = resultText;
+                speak(`The result is ${resultText.split('=')[1]}.`);
+                saveToHistory(`Formula: ${formula.equation} solved with variables and constants.`);
+            } catch (e) {
+                resultDiv.textContent = 'Error in calculation. Please check your inputs.';
+                speak('Error in calculation.');
+            }
+        }
+
+        function calculateDate() {
+            const date1 = new Date(document.getElementById('date1').value);
+            const date2 = new Date(document.getElementById('date2').value);
+            const diff = Math.abs(date2 - date1) / (1000 * 60 * 60 * 24);
+            document.getElementById('dateResult').textContent = `Days Difference: ${diff}`;
+            speak(`The difference is ${diff} days.`);
+            saveToHistory(`Date: ${date1.toDateString()} to ${date2.toDateString()} = ${diff} days`);
+        }
+
+        function convertBase() {
+            const inputValue = document.getElementById('programmerInput').value.trim();
+            const fromBase = parseInt(document.getElementById('fromBase').value, 10);
+            const toBase = parseInt(document.getElementById('toBase').value, 10);
+            const resultElement = document.getElementById('programmerResult');
+
+            if (inputValue === '') {
+                resultElement.textContent = 'Please enter a value.';
+                speak('Please enter a value.');
+                return;
+            }
+
+            try {
+                const validChars = { 2: /^[01]+$/, 8: /^[0-7]+$/, 10: /^[0-9]+$/, 16: /^[0-9a-fA-F]+$/ };
+                if (!validChars[fromBase].test(inputValue)) {
+                     throw new Error(`Invalid number for base ${fromBase}.`);
+                }
+                
+                const decimalValue = parseInt(inputValue, fromBase);
+                const result = decimalValue.toString(toBase).toUpperCase();
+                
+                resultElement.textContent = `Result: ${result}`;
+                speak(`The result is ${result}.`);
+                saveToHistory(`Programmer: ${inputValue} (Base ${fromBase}) to Base ${toBase} = ${result}`);
+            } catch (e) {
+                resultElement.textContent = `Error: ${e.message || 'Invalid input for the selected base.'}`;
+                speak('Error, invalid input.');
+            }
+        }
+
+        function togglePlotMethod() {
+            const method = document.querySelector('input[name="plotMethod"]:checked').value;
+            document.getElementById('equationPlot').style.display = method === 'equation' ? 'block' : 'none';
+            document.getElementById('tablePlot').style.display = method === 'table' ? 'block' : 'none';
+        }
+
+        function generateTable() {
+            const rows = Math.min(10, Math.max(1, document.getElementById('tableRows').value));
+            document.getElementById('tableRows').value = rows;
+            const tbody = document.getElementById('graphTableBody');
+            tbody.innerHTML = '';
+            for (let i = 0; i < rows; i++) {
+                tbody.innerHTML += `<tr>
+                    <td><input type="number" class="w-full" placeholder="x${i+1}"></td>
+                    <td><input type="number" class="w-full" placeholder="y${i+1}"></td>
+                </tr>`;
+            }
+        }
+
+        function plotGraph() {
+            const canvasContainer = document.getElementById('graphCanvas');
+            canvasContainer.innerHTML = ''; // Clear previous canvas
+            const method = document.querySelector('input[name="plotMethod"]:checked').value;
+
+            new p5((sketch) => {
+                const xScale = parseFloat(document.getElementById('xScale').value);
+                const yScale = parseFloat(document.getElementById('yScale').value);
+                
+                sketch.setup = () => {
+                    sketch.createCanvas(canvasContainer.offsetWidth, canvasContainer.offsetHeight).parent(canvasContainer);
+                    drawGraph();
+                };
+
+                function drawGraph() {
+                    sketch.background(getComputedStyle(document.body).getPropertyValue('--input-bg'));
+                    const gridColor = document.body.classList.contains('dark-theme') ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+                    const axisColor = document.body.classList.contains('dark-theme') ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.5)';
+                    const textColor = getComputedStyle(document.body).getPropertyValue('--text-color');
+                    const plotColor = getComputedStyle(document.documentElement).getPropertyValue('--accent-1');
+
+                    const originX = sketch.width / 2;
+                    const originY = sketch.height / 2;
+
+                    // Draw grid
+                    sketch.stroke(gridColor);
+                    for (let x = originX; x < sketch.width; x += xScale) sketch.line(x, 0, x, sketch.height);
+                    for (let x = originX; x > 0; x -= xScale) sketch.line(x, 0, x, sketch.height);
+                    for (let y = originY; y < sketch.height; y += yScale) sketch.line(0, y, sketch.width, y);
+                    for (let y = originY; y > 0; y -= yScale) sketch.line(0, y, sketch.width, y);
+
+                    // Draw axes
+                    sketch.stroke(axisColor);
+                    sketch.strokeWeight(2);
+                    sketch.line(0, originY, sketch.width, originY); // X-axis
+                    sketch.line(originX, 0, originX, sketch.height); // Y-axis
+
+                    // Draw labels
+                    sketch.fill(textColor);
+                    sketch.strokeWeight(0.5);
+                    for (let x = 1; (originX + x * xScale) < sketch.width; x++) {
+                        sketch.text(x, originX + x * xScale - 3, originY + 15);
+                        sketch.line(originX + x * xScale, originY - 3, originX + x * xScale, originY + 3);
+                    }
+                    for (let x = -1; (originX + x * xScale) > 0; x--) {
+                        sketch.text(x, originX + x * xScale - 3, originY + 15);
+                        sketch.line(originX + x * xScale, originY - 3, originX + x * xScale, originY + 3);
+                    }
+                    for (let y = 1; (originY - y * yScale) > 0; y++) {
+                        sketch.text(y, originX + 5, originY - y * yScale + 3);
+                         sketch.line(originX - 3, originY - y * yScale, originX + 3, originY - y * yScale);
+                    }
+                     for (let y = -1; (originY - y * yScale) < sketch.height; y--) {
+                        sketch.text(y, originX + 5, originY - y * yScale + 3);
+                         sketch.line(originX - 3, originY - y * yScale, originX + 3, originY - y * yScale);
+                    }
+
+                    // Plotting
+                    sketch.stroke(plotColor);
+                    sketch.strokeWeight(2);
+
+                    if (method === 'equation') {
+                        const functions = document.getElementById('graphFunctions').value.split(',').map(f => f.trim());
+                        functions.forEach(func => {
+                            if (func) {
+                                sketch.noFill();
+                                sketch.beginShape();
+                                for (let px = 0; px < sketch.width; px++) {
+                                    try {
+                                        const x = (px - originX) / xScale;
+                                        const y = math.evaluate(func.replace(/x/g, `(${x})`));
+                                        const py = originY - y * yScale;
+                                        if (isFinite(py)) sketch.vertex(px, py);
+                                    } catch (e) {}
+                                }
+                                sketch.endShape();
+                            }
+                        });
+                    } else { // Table of values
+                        const tableRows = document.querySelectorAll('#graphTableBody tr');
+                        const points = [];
+                        tableRows.forEach(row => {
+                            const x = parseFloat(row.cells[0].querySelector('input').value);
+                            const y = parseFloat(row.cells[1].querySelector('input').value);
+                            if (!isNaN(x) && !isNaN(y)) points.push({ x, y });
+                        });
+                        
+                        // Connect points with lines
+                        sketch.noFill();
+                        sketch.beginShape();
+                        points.forEach(p => sketch.vertex(originX + p.x * xScale, originY - p.y * yScale));
+                        sketch.endShape();
+                        
+                        // Draw the points themselves
+                        sketch.fill(plotColor);
+                        points.forEach(p => sketch.ellipse(originX + p.x * xScale, originY - p.y * yScale, 8, 8));
+                    }
+                }
+            }, canvasContainer);
+            saveToHistory(`Graph plotted using ${method}.`);
+            speak(`Graph plotted.`);
+        }
+
+        function startCountdown() {
+            let time = Number(document.getElementById('countdownMinutes').value) * 60;
+            if (countdownTimer) clearInterval(countdownTimer);
+            document.getElementById('countdownResult').textContent = '';
+            countdownTimer = setInterval(() => {
+                if (time <= 0) {
+                    clearInterval(countdownTimer);
+                    document.getElementById('countdownResult').textContent = "Time's up!";
+                    speak("Time's up!");
+                    saveToHistory(`Countdown: Time's up!`);
+                } else {
+                    const minutes = Math.floor(time / 60);
+                    const seconds = time % 60;
+                    document.getElementById('countdownResult').textContent = `Time Left: ${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+                    time--;
+                }
+            }, 1000);
+        }
+        
+        function loadNotes() {
+            const list = document.getElementById('savedNotesList');
+            list.innerHTML = '';
+            notes.forEach((note, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = note.title || `Note ${index + 1}`;
+                list.appendChild(option);
+            });
+        }
+
+        function displayNote() {
+            const index = document.getElementById('savedNotesList').value;
+            if (index >= 0 && notes[index]) {
+                document.getElementById('noteTitle').value = notes[index].title;
+                document.getElementById('notebookText').value = notes[index].content;
+            }
+        }
+
+        function saveNewNote() {
+            const title = document.getElementById('noteTitle').value;
+            const content = document.getElementById('notebookText').value;
+            if (!title && !content) {
+                alert('Please enter a title or some content for the note.');
+                return;
+            }
+            notes.push({ title, content });
+            localStorage.setItem('notes', JSON.stringify(notes));
+            loadNotes();
+            document.getElementById('noteTitle').value = '';
+            document.getElementById('notebookText').value = '';
+            speak('Note saved.');
+        }
+
+        function updateNote() {
+            const index = document.getElementById('savedNotesList').value;
+            if (index < 0) {
+                alert('Please select a note to update.');
+                return;
+            }
+            const title = document.getElementById('noteTitle').value;
+            const content = document.getElementById('notebookText').value;
+            notes[index] = { title, content };
+            localStorage.setItem('notes', JSON.stringify(notes));
+            loadNotes();
+            document.getElementById('savedNotesList').value = index;
+            speak('Note updated.');
+        }
+
+        function deleteNote() {
+            const index = document.getElementById('savedNotesList').value;
+            if (index < 0) {
+                alert('Please select a note to delete.');
+                return;
+            }
+            if (confirm('Are you sure you want to delete this note?')) {
+                notes.splice(index, 1);
+                localStorage.setItem('notes', JSON.stringify(notes));
+                loadNotes();
+                document.getElementById('noteTitle').value = '';
+                document.getElementById('notebookText').value = '';
+                speak('Note deleted.');
+            }
+        }
+
+        function memoryAdd() {
+            memory.value += Number(document.getElementById('normalExpression').value) || 0;
+            speak('Added to memory.');
+        }
+
+        function memorySubtract() {
+            memory.value -= Number(document.getElementById('normalExpression').value) || 0;
+            speak('Subtracted from memory.');
+        }
+
+        function memoryRecall() {
+            document.getElementById('normalExpression').value = memory.value;
+            speak(`Memory recalled. Value is ${memory.value}.`);
+        }
+
+        function memoryClear() {
+            memory.value = 0;
+            speak('Memory cleared.');
+        }
+
+        function saveToHistory(entry) {
+            history.push(`${new Date().toLocaleString()} - ${entry}`);
+            localStorage.setItem('calculatorHistory', JSON.stringify(history));
+            updateHistory();
+        }
+
+        function updateHistory() {
+            if (currentTab === 'history') {
+                document.getElementById('historyText').value = history.join('\n');
+            }
+        }
+
+        function deleteHistory() {
+            history = [];
+            localStorage.removeItem('calculatorHistory');
+            document.getElementById('historyText').value = '';
+            saveToHistory('History cleared');
+            speak('History deleted.');
+        }
+        
+        const taxBrackets = {
+            usa: [
+                { over: 0, upTo: 11000, rate: 0.10 },
+                { over: 11000, upTo: 44725, rate: 0.12 },
+                { over: 44725, upTo: 95375, rate: 0.22 },
+                { over: 95375, upTo: 182100, rate: 0.24 },
+                { over: 182100, upTo: 231250, rate: 0.32 },
+                { over: 231250, upTo: 578125, rate: 0.35 },
+                { over: 578125, upTo: Infinity, rate: 0.37 }
+            ],
+            japan: [
+                { over: 0, upTo: 1950000, rate: 0.05, deduction: 0 },
+                { over: 1950000, upTo: 3300000, rate: 0.10, deduction: 97500 },
+                { over: 3300000, upTo: 6950000, rate: 0.20, deduction: 427500 },
+                { over: 6950000, upTo: 9000000, rate: 0.23, deduction: 636000 },
+                { over: 9000000, upTo: 18000000, rate: 0.33, deduction: 1536000 },
+                { over: 18000000, upTo: 40000000, rate: 0.40, deduction: 2796000 },
+                { over: 40000000, upTo: Infinity, rate: 0.45, deduction: 4796000 }
+            ],
+            spain: [
+                { over: 0, upTo: 12450, rate: 0.19, base: 0 },
+                { over: 12450, upTo: 20200, rate: 0.24, base: 2365.5 },
+                { over: 20200, upTo: 35200, rate: 0.30, base: 4225.5 },
+                { over: 35200, upTo: 60000, rate: 0.37, base: 8725.5 },
+                { over: 60000, upTo: 300000, rate: 0.45, base: 17901.5 },
+                { over: 300000, upTo: Infinity, rate: 0.47, base: 125901.5 }
+            ],
+            australia: [
+                { over: 0, upTo: 18200, rate: 0, base: 0 },
+                { over: 18200, upTo: 45000, rate: 0.16, base: 0 },
+                { over: 45000, upTo: 135000, rate: 0.30, base: 4288 },
+                { over: 135000, upTo: 190000, rate: 0.37, base: 31288 },
+                { over: 190000, upTo: Infinity, rate: 0.45, base: 51638 }
+            ],
+            uk: [
+                { over: 0, upTo: 12570, rate: 0, base: 0 },
+                { over: 12570, upTo: 50270, rate: 0.20, base: 0 },
+                { over: 50270, upTo: 125140, rate: 0.40, base: 0 },
+                { over: 125140, upTo: Infinity, rate: 0.45, base: 0 }
+            ]
+        };
+
+        function updateCurrencySymbol() {
+            const country = document.getElementById('country').value;
+            const symbolElement = document.getElementById('currencySymbol');
+            switch(country) {
+                case 'usa': symbolElement.textContent = '$'; break;
+                case 'japan': symbolElement.textContent = '¥'; break;
+                case 'spain': symbolElement.textContent = '€'; break;
+                case 'australia': symbolElement.textContent = 'A$'; break;
+                case 'uk': symbolElement.textContent = '£'; break;
+            }
+        }
+
+        function calculateTax() {
+            const country = document.getElementById('country').value;
+            const income = Number(document.getElementById('income').value);
+            const currency = document.getElementById('currencySymbol').textContent;
+            
+            let totalDeductions = 0;
+            document.querySelectorAll('.deduction-input').forEach(input => {
+                totalDeductions += Number(input.value) || 0;
+            });
+
+            const taxableIncome = income - totalDeductions;
+            let tax = 0;
+            let breakdownHtml = '';
+
+            const brackets = taxBrackets[country];
+            let remainingIncome = taxableIncome;
+            
+            if (country === 'japan') {
+                 for (const bracket of brackets) {
+                    if (taxableIncome > bracket.over) {
+                        tax = (taxableIncome * bracket.rate) - bracket.deduction;
+                        breakdownHtml += `<p>Taxable income of ${currency}${taxableIncome.toLocaleString()} falls into the bracket over ${currency}${bracket.over.toLocaleString()}, resulting in a tax of ${currency}${tax.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}.</p>`;
+                    }
+                }
+            } else if (country === 'spain' || country === 'australia' || country === 'uk') {
+                for (const bracket of brackets) {
+                    if (taxableIncome > bracket.over) {
+                        tax = (taxableIncome - bracket.over) * bracket.rate + bracket.base;
+                         breakdownHtml += `<p>For income over ${currency}${bracket.over.toLocaleString()}, tax is calculated as (${currency}${taxableIncome.toLocaleString()} - ${currency}${bracket.over.toLocaleString()}) * ${bracket.rate * 100}% + ${currency}${bracket.base.toLocaleString()} = ${currency}${tax.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</p>`;
+                    }
+                }
+            } else { // USA progressive calculation
+                for (const bracket of brackets) {
+                    if (remainingIncome <= 0) break;
+
+                    const taxableInBracket = Math.min(remainingIncome, bracket.upTo - bracket.over);
+                    const taxInBracket = taxableInBracket * bracket.rate;
+                    tax += taxInBracket;
+                    remainingIncome -= taxableInBracket;
+
+                    if (taxableInBracket > 0) {
+                        breakdownHtml += `<p>${(bracket.rate * 100)}% on ${currency}${taxableInBracket.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})} = ${currency}${taxInBracket.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</p>`;
+                    }
+                }
+            }
+
+
+            document.getElementById('personalIncome').textContent = `Personal Income: ${currency}${income.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            document.getElementById('totalDeductions').textContent = `Total Deductions: ${currency}${totalDeductions.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            document.getElementById('taxableIncome').textContent = `Taxable Income: ${currency}${taxableIncome.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            document.getElementById('taxBreakdown').innerHTML = breakdownHtml;
+            document.getElementById('estimatedTax').textContent = `Estimated Tax: ${currency}${tax.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            
+            document.getElementById('taxResult').style.display = 'block';
+            speak(`Your estimated tax is ${tax.toFixed(2)}.`);
+        }
+
+        function toggleTheme() {
+            const body = document.body;
+            body.classList.toggle('dark-theme');
+            const themeToggle = document.getElementById('theme-toggle');
+            if (body.classList.contains('dark-theme')) {
+                themeToggle.textContent = 'Light Mode';
+                localStorage.setItem('theme', 'dark');
+            } else {
+                themeToggle.textContent = 'Dark Mode';
+                localStorage.setItem('theme', 'light');
+            }
+        }
+
+
+        window.onload = () => {
+            const savedTheme = localStorage.getItem('theme');
+            if (savedTheme === 'dark') {
+                document.body.classList.add('dark-theme');
+                document.getElementById('theme-toggle').textContent = 'Light Mode';
+            }
+
+            // Initializations
+            document.getElementById('normalExpression').value = '';
+            document.getElementById('scientificExpression').value = '';
+            updateHistory();
+            updateCurrencySymbol();
+            
+            // Initializing Text-to-Speech status
+            toggleTts(false);
+
+            // Initialize Conversion Tab
+            updateConversionUnits();
+            ['conversionValue', 'fromUnit', 'toUnit'].forEach(id => {
+                document.getElementById(id).addEventListener('change', convert);
+            });
+
+            // Initialize Notebook Tab
+            loadNotes();
+            
+            // Initialize Graphing Tab
+            generateTable();
+            plotGraph(); // Draw initial empty graph
+        };
+    
+</script>
+</body>
+</html>
